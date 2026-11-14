@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quick Settings tile icon: the logo mark (dot + ring), white, the system tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <group android:translateX="-18" android:translateY="-18">
+        <path
+            android:pathData="M26,54 a28,28 0 1 0 56,0 a28,28 0 1 0 -56,0"
+            android:strokeColor="#B3FFFFFF"
+            android:strokeWidth="4.5" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M38,54 a16,16 0 1 0 32,0 a16,16 0 1 0 -32,0" />
+    </group>
+</vector>
