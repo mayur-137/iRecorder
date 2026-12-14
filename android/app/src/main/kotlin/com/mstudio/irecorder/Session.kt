@@ -13,7 +13,14 @@ object CallContext {
     /** The call app if we can tell, else null. */
     fun currentApp(): String? = notifPkg ?: CallNotificationListener.knownActivePkg()
 
-    fun label(pkg: String?) = if (pkg == null) "unknown app" else KnownApps.names[pkg] ?: pkg
+    /** Pseudo package for a phone-line call. */
+    const val SIM = "sim"
+
+    fun label(pkg: String?) = when (pkg) {
+        null -> "unknown app"
+        SIM -> "SIM call"
+        else -> KnownApps.names[pkg] ?: pkg
+    }
 }
 
 /** One recording at a time: idle / starting / recording. Start and stop run off the main thread. */
@@ -85,6 +92,8 @@ object Session {
             AppLog.i("Session", if (ok) "recording" else "FAILED to start")
             changed()
             if (ok && stopWhenUp) stop(ctx, "call ended while starting")
+            // The call may have ended while the recorder was starting: let the monitor decide again.
+            else if (ok && !byUser) CallMonitor.nudge()
         }
     }
 

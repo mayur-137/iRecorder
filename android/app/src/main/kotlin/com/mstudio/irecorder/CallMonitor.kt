@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 
 /**
@@ -15,8 +16,10 @@ import android.telephony.TelephonyManager
  * into MODE_IN_COMMUNICATION while a call is on. A timer is only scheduled around a call (to ignore a
  * short blip when it starts, and to confirm that it really ended), never while idle.
  *
- * A SIM call is left to iCaller: while the phone line is busy this does nothing, so the two apps never
- * both start Nothing Recorder.
+ * SIM (phone line) calls are recorded too, with the same Nothing Recorder trigger: Google Phone stays the
+ * dialer, so this only follows the phone state (TelephonyCallback, event driven). Android tells a non-dialer
+ * app OFFHOOK when an outgoing call starts dialing, not when it is answered, so an outgoing SIM call is
+ * recorded from dialing (ringing included). An incoming call is recorded from the moment it is answered.
  */
 object CallMonitor {
     private const val START_AFTER_MS = 1500L
@@ -39,6 +42,28 @@ object CallMonitor {
 
     private val modeListener = AudioManager.OnModeChangedListener { evaluate() }
 
+    /** Phone line state: IDLE / RINGING / OFFHOOK, and whether the current OFFHOOK call came in ringing. */
+    private var simState = TelephonyManager.CALL_STATE_IDLE
+    private var simIncoming = false
+    private var simListening = false
+
+    private val simListener = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+        override fun onCallStateChanged(state: Int) {
+            if (state == TelephonyManager.CALL_STATE_OFFHOOK) {
+                simIncoming = simState == TelephonyManager.CALL_STATE_RINGING
+            }
+            if (state != simState) AppLog.i("Monitor", "phone line ${stateName(state)}${if (state == 2) if (simIncoming) " (incoming)" else " (outgoing)" else ""}")
+            simState = state
+            evaluate()
+        }
+    }
+
+    private fun stateName(s: Int) = when (s) {
+        TelephonyManager.CALL_STATE_RINGING -> "ringing"
+        TelephonyManager.CALL_STATE_OFFHOOK -> "in call"
+        else -> "idle"
+    }
+
     /** The notification listener is connected: monitoring can run. */
     fun attach(c: Context) {
         ctx = c.applicationContext
@@ -53,6 +78,11 @@ object CallMonitor {
         apply()
     }
 
+    /** Check the call state again soon (a recording just finished starting, the call may have ended meanwhile). */
+    fun nudge() {
+        handler.post { evaluate() }
+    }
+
     /** True while the audio-mode listener is registered (monitoring on and the listener connected). */
     fun running() = listening
 
@@ -63,11 +93,13 @@ object CallMonitor {
         val a = audio ?: return
         if (want && !listening) {
             a.addOnModeChangedListener(executor, modeListener)
+            registerSim()
             listening = true
             AppLog.i("Monitor", "on")
             evaluate()
         } else if (!want && listening) {
             a.removeOnModeChangedListener(modeListener)
+            unregisterSim()
             handler.removeCallbacks(recheck)
             listening = false
             activeSince = 0
@@ -77,12 +109,40 @@ object CallMonitor {
         }
     }
 
-    private fun simCallBusy(): Boolean = try {
-        @Suppress("DEPRECATION")
-        tel?.callState != TelephonyManager.CALL_STATE_IDLE
-    } catch (_: SecurityException) {
-        false // READ_PHONE_STATE not granted: cannot tell, treat as no SIM call
+    /** Follows the phone line. Needs READ_PHONE_STATE; without it SIM calls are simply not seen. */
+    fun registerSim() {
+        val t = tel ?: return
+        if (simListening) return
+        try {
+            @Suppress("DEPRECATION")
+            simState = t.callState
+            t.registerTelephonyCallback(executor, simListener)
+            simListening = true
+            AppLog.i("Monitor", "phone line watched")
+        } catch (e: SecurityException) {
+            AppLog.i("Monitor", "SIM calls not watched: phone permission missing")
+        }
     }
+
+    private fun unregisterSim() {
+        if (!simListening) return
+        try {
+            tel?.unregisterTelephonyCallback(simListener)
+        } catch (_: Exception) {
+        }
+        simListening = false
+        simState = TelephonyManager.CALL_STATE_IDLE
+    }
+
+    /** Called when the phone permission is granted later. */
+    fun permissionChanged() {
+        if (listening) registerSim()
+    }
+
+    /** A SIM call is on and the settings ask to record it (direction decides which switch counts). */
+    private fun simWanted(c: Context): Boolean =
+        simState == TelephonyManager.CALL_STATE_OFFHOOK && Prefs.simRecord(c) &&
+            (if (simIncoming) Prefs.simIn(c) else Prefs.simOut(c))
 
     private fun allowed(c: Context, pkg: String?): Boolean = when {
         pkg == null -> Prefs.otherApps(c)
@@ -100,7 +160,8 @@ object CallMonitor {
         val a = audio ?: return
         if (!listening) return
         val now = SystemClock.elapsedRealtime()
-        val inCall = a.mode == AudioManager.MODE_IN_COMMUNICATION && !simCallBusy()
+        val sim = simWanted(c)
+        val inCall = sim || (a.mode == AudioManager.MODE_IN_COMMUNICATION && simState == TelephonyManager.CALL_STATE_IDLE)
 
         if (inCall) {
             inactiveSince = 0
@@ -110,8 +171,8 @@ object CallMonitor {
                 if (wait > 0) {
                     schedule(wait)
                 } else {
-                    val pkg = CallContext.currentApp()
-                    if (allowed(c, pkg)) {
+                    val pkg = if (sim) CallContext.SIM else CallContext.currentApp()
+                    if (sim || allowed(c, pkg)) {
                         skipLogged = false
                         Session.start(c, "call detected", false, pkg)
                     } else if (!skipLogged) {
@@ -126,7 +187,8 @@ object CallMonitor {
             activeSince = 0
             skipLogged = false
             if (inactiveSince == 0L) inactiveSince = now
-            if (Session.recording && !Session.manual) {
+            // Also while the recorder is still starting: Session.stop() then stops it as soon as it is up.
+            if ((Session.recording || Session.starting) && !Session.manual) {
                 val wait = STOP_AFTER_MS - (now - inactiveSince)
                 if (wait > 0) schedule(wait) else Session.stop(c, "call ended")
             }

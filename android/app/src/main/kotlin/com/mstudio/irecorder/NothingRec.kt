@@ -44,13 +44,14 @@ object NothingRec {
     }
 
     /**
-     * True when a call-mic recording (VOICE_COMMUNICATION) is silenced by Android. The calling app's own
-     * recording is never silenced, so a silenced one is Nothing Recorder's microphone half.
+     * True when Android silences a call-audio capture (VOICE_COMMUNICATION for internet calls, other call
+     * sources for SIM calls). The calling app's own capture is never silenced, so a silenced one is Nothing
+     * Recorder's microphone half. Every capture is written to the log to see which one it was.
      */
     fun micSilenced(c: Context): Boolean = try {
-        c.getSystemService(AudioManager::class.java).activeRecordingConfigurations.any {
-            it.clientAudioSource == android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION && it.isClientSilenced
-        }
+        val all = c.getSystemService(AudioManager::class.java).activeRecordingConfigurations
+        all.forEach { AppLog.i(TAG, "capture source=${it.clientAudioSource} silenced=${it.isClientSilenced}") }
+        all.any { it.isClientSilenced && it.clientAudioSource != 1999 /* hotword detection */ }
     } catch (_: Exception) {
         true
     }
