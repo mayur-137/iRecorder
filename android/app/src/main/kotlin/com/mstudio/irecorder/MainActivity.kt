@@ -196,6 +196,7 @@ class MainActivity : FlutterActivity() {
             "notifPerm" to granted(Manifest.permission.POST_NOTIFICATIONS),
             "exactOk" to Alarms.exactAllowed(this),
             "pocketWait" to Prefs.pocketWait(this),
+            "skipRecent" to Prefs.skipRecent(this),
             "redialOn" to Prefs.redialOn(this),
             "redialTries" to Prefs.redialTries(this),
             "redialGap" to Prefs.redialGapSec(this),

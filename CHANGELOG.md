@@ -5,6 +5,16 @@ The version is set in `pubspec.yaml` as `version: X.Y.Z+N`.
 - `N` is the build number (Android `versionCode`). It must go up by 1 for every APK installed over another.
 - Bump `Z` for fixes, `Y` for new features.
 
+## 1.1.1 (build 3) - 2026-12-14 (release)
+- **Skip a scheduled call when you just talked to that person.** If the newest answered call with that number
+  ended within the last 20 minutes, the scheduled call (or reminder) is dropped and a quiet notification says
+  "Skipped call to <name>, you talked to them at <time>". If you are still on a call with them when it is due,
+  it waits, and is checked again once that call ends (just before dialing). A repeating call only loses that
+  one occurrence. "Call now" and the notification's Call button still call. Setting: Settings > Scheduled
+  calls > "Skip if I just talked to them" (on by default). Uses the call log.
+- Incoming SIM calls checked: recorded from the answer, stopped about 3 s after the call.
+- The Flash tab is marked as a preview.
+
 ## 1.1.0 (build 2) - 2026-12-14 (release)
 SIM-call recording, scheduled calls and a new look. Google Phone stays the dialer.
 

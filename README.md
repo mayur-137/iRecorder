@@ -24,7 +24,8 @@ Current version: see [`pubspec.yaml`](pubspec.yaml) and [`CHANGELOG.md`](CHANGEL
   Zoom, Instagram, plus a switch for any other calling app.
 - **Scheduled calls.** Dial by itself or only remind. Repeat daily, on chosen weekdays, monthly (day 31 = last
   day) or every N days. Pick the SIM per call, or one SIM for all. Auto-redial when a call is not answered.
-  Waits while you are on another call or the phone is in a pocket. Import from an iCaller backup.
+  Waits while you are on another call or the phone is in a pocket. A call is skipped when you talked to that
+  person in the last 20 minutes. Import from an iCaller backup.
 - **Manual record** from the app or from the Quick Settings tile "Record call".
 - **Light on battery.** No foreground service while idle and no permanent notification: detection runs inside
   Android's own notification listener and reacts to audio-mode and phone-line changes. Nothing runs on a
@@ -94,9 +95,9 @@ dialing, not when it is answered. An incoming call is recorded from the answer, 
 | | |
 |---|---|
 | WhatsApp audio call, both voices | Verified |
-| SIM call (incoming and outgoing), both voices | Verified (outgoing), incoming not yet |
+| SIM call (incoming and outgoing), both voices | Verified |
 | Auto start / stop, dot, no permanent notification | Verified |
-| Scheduled calls: alarm, countdown, SIM choice, repeat, redial, import | Verified |
+| Scheduled calls: alarm, countdown, SIM choice, repeat, redial, import, skip after a recent talk | Verified |
 | Google Meet, Zoom, Instagram calls | Same mechanism, **not tested yet** |
 | Bluetooth earbuds / smartwatch as the call device | **Not tested yet** |
 | Flash messages (data SMS alerts) | UI preview only, **not connected yet** |

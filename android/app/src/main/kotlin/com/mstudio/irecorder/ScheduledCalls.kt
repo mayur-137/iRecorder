@@ -30,6 +30,9 @@ import org.json.JSONObject
 object ScheduledCalls {
     const val CH = "scheduled_calls"
     const val CH_REDIAL = "auto_redial"
+    const val CH_SKIP = "skipped_calls"
+    /** A scheduled call is skipped when the same person was talked to within this time. */
+    const val RECENT_MS = 20 * 60_000L
     private const val TAG = "Scheduler"
 
     fun createChannels(context: Context) {
@@ -41,6 +44,7 @@ object ScheduledCalls {
                     setSound(null, null)
                     enableVibration(false)
                 },
+                NotificationChannel(CH_SKIP, "Skipped calls", NotificationManager.IMPORTANCE_LOW),
             )
         )
     }
@@ -306,6 +310,11 @@ object ScheduledCalls {
         AppLog.i(TAG, "due id=$id auto=${o.optBoolean("auto")} repeat=${o.optString("repeat")}")
         // A repeating call is moved to its next time right away; this time goes on as usual below.
         if (isRepeating(o)) skipNext(context, id)
+        // Just talked to this person (or still on the call with them)? Then this call is not needed.
+        talkedRecently(context, o.optString("number"))?.let { talkedAt ->
+            skipBecauseTalked(context, o, talkedAt)
+            return
+        }
         if (o.optBoolean("auto")) {
             // On another call, or the phone in a pocket? PocketWaitService waits, counts down, then calls.
             try {
@@ -319,6 +328,60 @@ object ScheduledCalls {
             return
         }
         postReminder(context, o)
+    }
+
+    private fun digits(n: String) = n.filter { it.isDigit() }.takeLast(10)
+
+    /**
+     * When the newest answered call with [number] ended, if that was within the last 20 minutes (a call that is
+     * still going on is not in the call log yet, so it is seen again once it ends). null = not talked recently,
+     * or the setting is off. Needs READ_CALL_LOG.
+     */
+    fun talkedRecently(context: Context, number: String): Long? {
+        if (!Prefs.skipRecent(context) || number.isBlank()) return null
+        val now = System.currentTimeMillis()
+        return try {
+            context.contentResolver.query(
+                android.provider.CallLog.Calls.CONTENT_URI,
+                arrayOf(
+                    android.provider.CallLog.Calls.NUMBER, android.provider.CallLog.Calls.DURATION,
+                    android.provider.CallLog.Calls.DATE,
+                ),
+                "${android.provider.CallLog.Calls.DATE} >= ?", arrayOf((now - 6 * 3_600_000L).toString()),
+                "${android.provider.CallLog.Calls.DATE} DESC"
+            )?.use { c ->
+                var found: Long? = null
+                while (c.moveToNext()) {
+                    if (c.getLong(1) <= 0) continue // not answered
+                    if (digits(c.getString(0) ?: "") != digits(number)) continue
+                    val end = c.getLong(2) + c.getLong(1) * 1000
+                    if (now - end <= RECENT_MS) found = end
+                    break // the newest answered call with this person decides
+                }
+                found
+            }
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    /** This occurrence is dropped: a one-time call is finished, a repeating one keeps its next time. */
+    fun skipBecauseTalked(context: Context, o: JSONObject, talkedAt: Long) {
+        val id = o.optLong("id")
+        AppLog.i(TAG, "skipped id=$id: talked at $talkedAt (within 20 min)")
+        if (!isRepeating(o)) setDone(context, id, true)
+        createChannels(context)
+        val name = o.optString("name").ifBlank { o.optString("number") }
+        val time = java.text.SimpleDateFormat("h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(talkedAt))
+        context.getSystemService(NotificationManager::class.java).notify(
+            notifId(id),
+            Notification.Builder(context, CH_SKIP)
+                .setSmallIcon(R.drawable.ic_rec)
+                .setContentTitle("Skipped call to $name")
+                .setContentText("You talked to them at $time")
+                .setAutoCancel(true)
+                .build()
+        )
     }
 
     /** The "Time to call" notification with Call / In 10 min / Done. */

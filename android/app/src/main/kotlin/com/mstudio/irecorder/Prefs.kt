@@ -36,8 +36,11 @@ object Prefs {
     /** Boolean switches the UI may change by name (whitelist, so the channel cannot write arbitrary keys). */
     val switches = mapOf(
         "simRecord" to "sim_record", "simIn" to "sim_in", "simOut" to "sim_out",
-        "pocketWait" to "pocket_wait", "redialOn" to "redial_on",
+        "pocketWait" to "pocket_wait", "redialOn" to "redial_on", "skipRecent" to "skip_recent",
     )
+
+    /** Skip a scheduled call to someone you talked to in the last 20 minutes (or are talking to now). */
+    fun skipRecent(c: Context) = sp(c).getBoolean("skip_recent", true)
 
     /** Scheduled calls: wait while the phone is in a pocket, and auto-redial of an unanswered scheduled call. */
     fun pocketWait(c: Context) = sp(c).getBoolean("pocket_wait", true)

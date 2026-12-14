@@ -225,6 +225,13 @@ class PocketWaitService : Service(), SensorEventListener {
         val o = ScheduledCalls.get(this, id)
         AppLog.i(TAG, "dialing ($reason)")
         if (o != null) {
+            // Waited for another call to end? If it was with this same person, the call is not needed.
+            val talked = if (reason == "countdown") ScheduledCalls.talkedRecently(this, o.optString("number")) else null
+            if (talked != null) {
+                ScheduledCalls.skipBecauseTalked(this, o, talked)
+                finishWaiting(markDone = false, reason = "skipped, talked recently")
+                return
+            }
             ScheduledCalls.setDone(this, id, true)
             ScheduledCalls.placeCall(this, o.optString("number"), o.optString("simId"), o.optBoolean("speaker"))
         }
